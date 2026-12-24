@@ -1,0 +1,6 @@
+[project]
+name = "metabricks"
+version = "0.0.1"
+description = "Modular Databricks engineering toolkit (early development)"
+requires-python = ">=3.10"
+# Dependencies will be added when Python components are implemented.
