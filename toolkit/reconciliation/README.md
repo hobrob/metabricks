@@ -2,7 +2,7 @@
 
 **Status:** Incomplete, statically reviewed SQL implementation; not compiled or run in Databricks.
 
-The goal is a catalog-agnostic, evidence-focused two-dataset reconciliation utility for Databricks SQL/Unity Catalog. It is intended to validate equivalence between legacy and replacement data pipelines, including insurance policy/claims/premium processing.
+The goal is a catalog-agnostic, evidence-focused two-dataset reconciliation utility for Databricks SQL/Unity Catalog, intended to validate equivalence between two tables or views.
 
 ## Files
 - `sql/01_bootstrap.sql`: stable Delta result tables, housekeeping audit and summary views.
