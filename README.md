@@ -3,7 +3,7 @@
 Reusable, modular engineering utilities for Databricks. Initial focus: proving equivalence of legacy and replacement pipelines through exact reconciliation. Intended future modules: data quality, ingestion, observability, ADF migration assessment, and recovery/replay.
 
 ## Project status
-**Design and handover stage, not production-ready.** The reconciliation SQL drafted in the earlier conversation has not been compiled or executed in a Databricks workspace. The four SQL files must be copied from the previous Copilot downloads into the paths shown below; this handover archive contains documentation and scaffolding only.
+**Early implementation, not production-ready.** The reconciliation procedures and test script are included in the repository, but have not been compiled or executed in a Databricks workspace. The current SQL supports `SUMMARY`, `ROW_DIFF`, `COLUMN_PROFILE`, `KEYED_DIFF`, `VALUE_PROFILE`, `SLICE_PROFILE` and configured `ALL` diagnostics; see the implementation status for remaining gaps.
 
 ## Modules
 - `toolkit/reconciliation/`: first active utility.
@@ -14,11 +14,10 @@ Reusable, modular engineering utilities for Databricks. Initial focus: proving e
 - `toolkit/recovery/`: planned safe backfill and replay.
 
 ## Getting started
-1. Create the GitHub repository `metabricks`.
-2. Extract this archive into the repository root.
-3. Copy the four previously generated SQL files into `toolkit/reconciliation/sql/` (three deployment files) and `toolkit/reconciliation/tests/` (test file).
-4. Read `docs/architecture.md`, `toolkit/reconciliation/docs/v1-requirements.md` and `toolkit/reconciliation/docs/implementation-status.md`.
-5. Ask GitHub Copilot for a **read-only audit first**. Do not deploy to production.
+1. Read `docs/architecture.md`, `toolkit/reconciliation/docs/v1-requirements.md` and `toolkit/reconciliation/docs/implementation-status.md`.
+2. Review the SQL files and deploy only to a disposable Unity Catalog schema on a SQL Warehouse with stored-procedure and temporary-table support.
+3. Run `toolkit/reconciliation/tests/04_tests.sql` sequentially in that disposable schema.
+4. Do not deploy to production; record the actual warehouse/runtime and untested limitations.
 
 ## Security
 Do not commit real insurance/customer data, production credentials, internal Nationwide materials, or employer-specific identifiers. Review rights to reuse any employer-developed code before publishing.

@@ -1,8 +1,6 @@
--- Databricks SQL / Unity Catalog, SQL Warehouse or DBR 17.0+.
--- DEPLOYMENT: select the desired catalog and schema before running this file:
--- USE CATALOG your_catalog; USE SCHEMA your_schema;
--- All persistent objects use the current deployment schema. Inputs may be in any catalog.
--- IMPORTANT: execute as a SQL script (not a single statement); review grants separately.
+-- Databricks SQL / Unity Catalog / DBR 17.0+.
+-- Select the deployment catalog and schema before executing this script.
+-- All persistent objects use this deployment schema. Inputs may be in any catalog.
 
 -- The deployment schema must already exist. USE CATALOG and USE SCHEMA before running.
 
@@ -21,6 +19,7 @@ CREATE TABLE IF NOT EXISTS recon_run (
   slice_expressions ARRAY<STRING>,
   order_by_spec ARRAY<STRING>,
   hash_enabled BOOLEAN,
+  full_cell_detail BOOLEAN,
   exact_match_short_circuit BOOLEAN,
   max_display_rows INT,
   top_n_values INT,
@@ -179,9 +178,21 @@ CREATE TABLE IF NOT EXISTS recon_execution_phase (
   created_at TIMESTAMP NOT NULL
 ) USING DELTA CLUSTER BY (run_id);
 
+CREATE TABLE IF NOT EXISTS recon_housekeeping_log (
+  housekeeping_id STRING NOT NULL,
+  started_at TIMESTAMP NOT NULL,
+  completed_at TIMESTAMP,
+  status STRING NOT NULL,
+  evidence_rows_deleted BIGINT,
+  summary_runs_deleted BIGINT,
+  error_sqlstate STRING,
+  error_message STRING
+) USING DELTA CLUSTER BY (housekeeping_id);
+
 CREATE OR REPLACE VIEW v_recon_run_summary AS
 SELECT run_id,status,t1_relation,t2_relation,executed_by,started_at,completed_at,elapsed_ms,
  t1_row_count,t2_row_count,row_count_diff,t1_minus_t2_count,t2_minus_t1_count,
+ t1_difference_pct,t2_difference_pct,
  schema_difference_count,diagnostic_mode,detail_expires_at,summary_expires_at,
  failing_phase,error_sqlstate,error_message FROM recon_run;
 CREATE OR REPLACE VIEW v_recon_latest_run AS
@@ -189,4 +200,5 @@ SELECT * EXCEPT (latest_rank) FROM (
  SELECT r.*, ROW_NUMBER() OVER(PARTITION BY t1_relation,t2_relation ORDER BY started_at DESC,run_id DESC) latest_rank
  FROM v_recon_run_summary r) WHERE latest_rank=1;
 -- SECURITY: grant SELECT on summary views separately from sensitive evidence tables.
--- Housekeeping: schedule DELETEs by expires_at for detail tables and summary_expires_at for run/profile/phase tables.
+-- This bootstrap records housekeeping runs but does not create a schedule or delete data.
+-- Schedule and operationally validate idempotent cleanup separately in each deployment.
