@@ -1,0 +1,27 @@
+{
+  "name": "crypto_daily",
+  "type": "Microsoft.DataFactory/factories/pipelines",
+  "properties": {
+    "parameters": {"businessDate": {"type": "String"}},
+    "variables": {"status": {"type": "String"}},
+    "activities": [
+      {
+        "name": "copy_balances",
+        "type": "Copy",
+        "inputs": [{"referenceName": "raw_balances", "type": "DatasetReference"}],
+        "outputs": [{"referenceName": "curated_balances", "type": "DatasetReference"}],
+        "typeProperties": {"source": {"type": "DelimitedTextSource"}, "sink": {"type": "DelimitedTextSink"}}
+      },
+      {
+        "name": "check_result",
+        "type": "IfCondition",
+        "dependsOn": [{"activity": "copy_balances", "dependencyConditions": ["Succeeded"]}],
+        "typeProperties": {
+          "expression": {"value": "@equals(pipeline().parameters.businessDate, '2026-01-01')", "type": "Expression"},
+          "ifTrueActivities": [{"name": "wait_for_review", "type": "Wait", "typeProperties": {"waitTimeInSeconds": 5}}],
+          "ifFalseActivities": [{"name": "set_status", "type": "SetVariable", "typeProperties": {"variableName": "status", "value": "review"}}]
+        }
+      }
+    ]
+  }
+}

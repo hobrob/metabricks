@@ -1,6 +1,6 @@
 # ADF migration assessment: V1 requirements
 
-**Status:** Proposed; not implemented. These requirements capture the agreed two-stage approach and are not evidence of runtime compatibility.
+**Status:** Initial implementation exists, with live Databricks and Azure validation outstanding. These requirements are not evidence of runtime compatibility; see [usage and implementation status](usage.md).
 
 ## Purpose and principles
 

@@ -1,0 +1,9 @@
+{
+  "name": "curated_balances",
+  "type": "Microsoft.DataFactory/factories/datasets",
+  "properties": {
+    "type": "DelimitedText",
+    "linkedServiceName": {"referenceName": "sample_storage", "type": "LinkedServiceReference"},
+    "typeProperties": {"location": {"type": "AzureBlobStorageLocation", "container": "synthetic"}}
+  }
+}

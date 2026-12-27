@@ -1,0 +1,9 @@
+{
+  "name": "daily",
+  "type": "Microsoft.DataFactory/factories/triggers",
+  "properties": {
+    "type": "ScheduleTrigger",
+    "pipelines": [{"pipelineReference": {"referenceName": "crypto_daily", "type": "PipelineReference"}}],
+    "typeProperties": {"recurrence": {"frequency": "Day", "interval": 1}}
+  }
+}

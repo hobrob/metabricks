@@ -1,6 +1,6 @@
 # ADF migration assessment: architecture
 
-**Status:** Proposed architecture, not implemented or validated on a target Databricks Runtime.
+**Status:** Initial implementation exists; not validated on a target Databricks Runtime or live Azure environment. See [usage and implementation status](usage.md) for current behavior and limitations.
 
 ## Processing flow
 

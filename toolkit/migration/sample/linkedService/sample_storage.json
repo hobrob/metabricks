@@ -1,0 +1,8 @@
+{
+  "name": "sample_storage",
+  "type": "Microsoft.DataFactory/factories/linkedservices",
+  "properties": {
+    "type": "AzureBlobStorage",
+    "typeProperties": {}
+  }
+}

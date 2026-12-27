@@ -2,7 +2,7 @@
 
 ## Status and objective
 
-**Specification only; not implemented.** Build a Databricks Python notebook that assesses an Azure Data Factory (ADF) estate and then proposes a migration approach. The two stages must be independently understandable: observed facts belong in the as-is assessment; recommendations, assumptions and unresolved questions belong in the proposal.
+**Handover specification; an initial implementation now exists.** Live Databricks and Azure validation remains outstanding; see [usage and implementation status](docs/usage.md). Build a Databricks Python notebook that assesses an Azure Data Factory (ADF) estate and then proposes a migration approach. The two stages must be independently understandable: observed facts belong in the as-is assessment; recommendations, assumptions and unresolved questions belong in the proposal.
 
 Develop initially with synthetic ADF assets. Support both offline JSON and read-only direct discovery from Azure; either source must feed the same assessment logic. Validate real Azure and Databricks behavior separately when an authorized environment and representative assets become available.
 
