@@ -1,3 +1,4 @@
+%sql
 -- Databricks SQL / Unity Catalog, DBR 17.0+ stored procedures.
 -- Run on a SQL Warehouse that supports session-scoped temporary tables.
 -- DEPLOYMENT: select the desired catalog and schema before running this file:
@@ -10,9 +11,9 @@
 CREATE OR REPLACE PROCEDURE sp_reconcile_datasets(
  IN t1_relation STRING, IN t2_relation STRING,
  OUT result_run_id STRING,
- IN key_columns ARRAY<STRING> DEFAULT CAST(array() AS ARRAY<STRING>),
- IN slice_expressions ARRAY<STRING> DEFAULT CAST(array() AS ARRAY<STRING>),
- IN order_by_spec ARRAY<STRING> DEFAULT CAST(array() AS ARRAY<STRING>),
+ IN key_columns ARRAY<STRING> default null,-- DEFAULT CAST(array() AS ARRAY<STRING>),
+ IN slice_expressions ARRAY<STRING> default null,-- DEFAULT CAST(array() AS ARRAY<STRING>),
+ IN order_by_spec ARRAY<STRING> default null,-- DEFAULT CAST(array() AS ARRAY<STRING>),
  IN diagnostic_mode STRING DEFAULT 'ROW_DIFF',
  IN max_display_rows INT DEFAULT 1000,
  IN top_n_values INT DEFAULT 20,
@@ -65,19 +66,20 @@ BEGIN
  DECLARE v_sch2 STRING;
  DECLARE v_tbl1 STRING;
  DECLARE v_tbl2 STRING;
+ 
  DECLARE EXIT HANDLER FOR SQLEXCEPTION
  BEGIN
    GET DIAGNOSTICS CONDITION 1 v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
    BEGIN
      DECLARE CONTINUE HANDLER FOR SQLEXCEPTION SET v_cleanup_failed=true;
      IF v_snapshot1 IS NOT NULL THEN
-       EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot1,'`');
+       EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot1,'`');
      END IF;
      IF v_snapshot2 IS NOT NULL THEN
-       EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot2,'`');
+       EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot2,'`');
      END IF;
      IF v_key_temp IS NOT NULL THEN
-       EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_key_temp,'`');
+       EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_key_temp,'`');
      END IF;
    END;
    UPDATE recon_run SET status='ERROR', failing_phase=v_phase,
@@ -93,6 +95,7 @@ BEGIN
    SET result_run_id=v_run;
    RESIGNAL;
  END;
+
  SET result_run_id=v_run;
  SET v_mode=upper(diagnostic_mode);
  work: BEGIN
@@ -164,9 +167,9 @@ BEGIN
  SET v_phase_started=current_timestamp();
  INSERT INTO recon_execution_phase(run_id,phase_sequence,phase_name,phase_status,started_at,created_at)
  VALUES(v_run,v_phase_sequence,v_phase,'RUNNING',v_phase_started,v_phase_started);
- SET v_sql=concat('SELECT to_json(array_sort(collect_list(named_struct(''p'',ordinal_position,''n'',column_name,''t'',full_data_type,''d'',data_type,''nullable'',is_nullable)))) FROM `',lower(v_cat1),'`.information_schema.columns WHERE table_catalog = :cat AND table_schema = :sch AND table_name = :tbl');
+ SET v_sql=concat('SELECT to_json(array_sort(collect_list(named_struct(\'p\',ordinal_position,\'n\',column_name,\'t\',full_data_type,\'d\',data_type,\'nullable\',is_nullable)))) FROM `',lower(v_cat1),'`.information_schema.columns WHERE table_catalog = :cat AND table_schema = :sch AND table_name = :tbl');
  EXECUTE IMMEDIATE v_sql INTO v_schema1 USING lower(v_cat1) AS cat,lower(v_sch1) AS sch,lower(v_tbl1) AS tbl;
- SET v_sql=concat('SELECT to_json(array_sort(collect_list(named_struct(''p'',ordinal_position,''n'',column_name,''t'',full_data_type,''d'',data_type,''nullable'',is_nullable)))) FROM `',lower(v_cat2),'`.information_schema.columns WHERE table_catalog = :cat AND table_schema = :sch AND table_name = :tbl');
+ SET v_sql=concat('SELECT to_json(array_sort(collect_list(named_struct(\'p\',ordinal_position,\'n\',column_name,\'t\',full_data_type,\'d\',data_type,\'nullable\',is_nullable)))) FROM `',lower(v_cat2),'`.information_schema.columns WHERE table_catalog = :cat AND table_schema = :sch AND table_name = :tbl');
  EXECUTE IMMEDIATE v_sql INTO v_schema2 USING lower(v_cat2) AS cat,lower(v_sch2) AS sch,lower(v_tbl2) AS tbl;
  IF v_schema1 IS NULL OR v_schema2 IS NULL OR v_schema1='[]' OR v_schema2='[]' THEN
    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Input relation is missing, inaccessible, or has no visible columns';
@@ -175,11 +178,11 @@ BEGIN
    SET v_sql=concat(
      'INSERT INTO recon_schema_difference(run_id,ordinal_position,t1_column_name,t2_column_name,t1_data_type,t2_data_type,t1_nullable,t2_nullable,comparison_status,detail_message,created_at) ',
      'SELECT :rid,coalesce(a.ordinal_position,b.ordinal_position),a.column_name,b.column_name,a.full_data_type,b.full_data_type,a.is_nullable,b.is_nullable,',
-     'CASE WHEN a.ordinal_position IS NULL THEN ''T2_ONLY_COLUMN'' WHEN b.ordinal_position IS NULL THEN ''T1_ONLY_COLUMN'' ',
-     'WHEN NOT(a.column_name <=> b.column_name) THEN ''COLUMN_NAME_MISMATCH'' ',
-     'WHEN NOT(a.full_data_type <=> b.full_data_type) THEN ''DATA_TYPE_MISMATCH'' ',
-     'WHEN NOT(a.is_nullable <=> b.is_nullable) THEN ''NULLABILITY_MISMATCH'' ELSE ''SCHEMA_MISMATCH'' END,',
-     '''Ordinal schema differs'',current_timestamp() ',
+     'CASE WHEN a.ordinal_position IS NULL THEN \'T2_ONLY_COLUMN\' WHEN b.ordinal_position IS NULL THEN \'T1_ONLY_COLUMN\' ',
+     'WHEN NOT(a.column_name <=> b.column_name) THEN \'COLUMN_NAME_MISMATCH\' ',
+     'WHEN NOT(a.full_data_type <=> b.full_data_type) THEN \'DATA_TYPE_MISMATCH\' ',
+     'WHEN NOT(a.is_nullable <=> b.is_nullable) THEN \'NULLABILITY_MISMATCH\' ELSE \'SCHEMA_MISMATCH\' END,',
+     '\Ordinal schema differs\,current_timestamp() ',
      'FROM (SELECT * FROM `',lower(v_cat1),'`.information_schema.columns WHERE table_catalog=:cat1 AND table_schema=:sch1 AND table_name=:tbl1) a ',
      'FULL OUTER JOIN (SELECT * FROM `',lower(v_cat2),'`.information_schema.columns WHERE table_catalog=:cat2 AND table_schema=:sch2 AND table_name=:tbl2) b ',
      'ON a.ordinal_position=b.ordinal_position ',
@@ -253,8 +256,8 @@ BEGIN
   t2_difference_pct=IF(v_n2=0,NULL,100.0*v_d2/v_n2),schema_difference_count=0,updated_at=current_timestamp()
  WHERE run_id=v_run;
  IF v_d1=0 AND v_d2=0 THEN
-   EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot1,'`');
-   EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot2,'`');
+   EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot1,'`');
+   EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot2,'`');
    UPDATE recon_run SET completed_at=current_timestamp(),elapsed_ms=timestampdiff(MILLISECOND,started_at,current_timestamp()),updated_at=current_timestamp()
    WHERE run_id=v_run;
    LEAVE work;
@@ -281,7 +284,7 @@ BEGIN
                                    'STRING','CHAR','VARCHAR','DATE','TIMESTAMP','TIMESTAMP_NTZ') THEN
        SET v_sql=concat(
          'INSERT INTO recon_column_profile(run_id,ordinal_position,column_name,data_type,column_status,created_at) ',
-         'VALUES(:rid,:pos,:name,:dtype,''UNSUPPORTED_TYPE'',current_timestamp())');
+         'VALUES(:rid,:pos,:name,:dtype,\'UNSUPPORTED_TYPE\',current_timestamp())');
        EXECUTE IMMEDIATE v_sql USING v_run AS rid,c.ordinal_position AS pos,
          v_column_name AS name,v_column_type AS dtype;
      ELSE
@@ -290,14 +293,14 @@ BEGIN
          't1_directional_diff_count,t2_directional_diff_count,t1_difference_pct,t2_difference_pct,',
          't1_null_count,t2_null_count,null_count_diff,t1_distinct_count,t2_distinct_count,distinct_count_diff,',
          't1_min,t2_min,t1_max,t2_max,t1_sum,t2_sum,sum_diff,t1_avg,t2_avg,created_at) ',
-         'SELECT :rid,:pos,:name,:dtype,IF(d.t1_diff+d.t2_diff=0,''MATCH'',''DIFFERENT''),',
+         'SELECT :rid,:pos,:name,:dtype,IF(d.t1_diff+d.t2_diff=0,\'MATCH\',\'DIFFERENT\'),',
          'd.t1_diff,d.t2_diff,IF(:n1=0,NULL,100.0*d.t1_diff/:n1),IF(:n2=0,NULL,100.0*d.t2_diff/:n2),',
-         '(SELECT count_if(',v_column_sql,' IS NULL) FROM ',v_t1),',
-         '(SELECT count_if(',v_column_sql,' IS NULL) FROM ',v_t2),',
-         '(SELECT count_if(',v_column_sql,' IS NULL) FROM ',v_t1)-(SELECT count_if(',v_column_sql,' IS NULL) FROM ',v_t2),',
-         '(SELECT count(DISTINCT ',v_column_sql,') FROM ',v_t1),',
-         '(SELECT count(DISTINCT ',v_column_sql,') FROM ',v_t2),',
-         '(SELECT count(DISTINCT ',v_column_sql,') FROM ',v_t1)-(SELECT count(DISTINCT ',v_column_sql,') FROM ',v_t2),',
+         '(SELECT count_if(',v_column_sql,' IS NULL) FROM ',v_t1,'),',
+         '(SELECT count_if(',v_column_sql,' IS NULL) FROM ',v_t2,'),',
+         '(SELECT count_if(',v_column_sql,' IS NULL) FROM ',v_t1,')-(SELECT count_if(',v_column_sql,' IS NULL) FROM ',v_t2,'),',
+         '(SELECT count(DISTINCT ',v_column_sql,') FROM ',v_t1,'),',
+         '(SELECT count(DISTINCT ',v_column_sql,') FROM ',v_t2,'),',
+         '(SELECT count(DISTINCT ',v_column_sql,') FROM ',v_t1,')-(SELECT count(DISTINCT ',v_column_sql,') FROM ',v_t2,'),',
          IF(upper(c.data_type)='BOOLEAN',
            'CAST(NULL AS STRING),CAST(NULL AS STRING),CAST(NULL AS STRING),CAST(NULL AS STRING),',
            concat('CAST((SELECT min(',v_column_sql,') FROM ',v_t1,') AS STRING),',
@@ -332,8 +335,8 @@ BEGIN
      rows_written=(SELECT count(*) FROM recon_column_profile WHERE run_id=v_run)
    WHERE run_id=v_run AND phase_sequence=v_phase_sequence;
    IF v_mode='COLUMN_PROFILE' THEN
-     EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot1,'`');
-     EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot2,'`');
+     EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot1,'`');
+     EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot2,'`');
      UPDATE recon_run SET status='DATA_MISMATCH',completed_at=current_timestamp(),
       elapsed_ms=timestampdiff(MILLISECOND,started_at,current_timestamp()),updated_at=current_timestamp()
      WHERE run_id=v_run;
@@ -346,11 +349,11 @@ BEGIN
    SET v_phase_started=current_timestamp();
    INSERT INTO recon_execution_phase(run_id,phase_sequence,phase_name,phase_status,started_at,created_at)
    VALUES(v_run,v_phase_sequence,v_phase,'RUNNING',v_phase_started,v_phase_started);
-   IF size(array_distinct(transform(key_columns,x -> lower(x))))<>size(key_columns) THEN
+   IF size(array_distinct(transform(coalesce(key_columns, array()),x -> lower(x))))<>coalesce(size(key_columns),0) THEN
      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Key column names must be unique';
    END IF;
    SET v_key_sql='named_struct(';
-   FOR k AS SELECT posexplode(key_columns) AS (key_position,key_column)
+   FOR k AS SELECT posexplode(coalesce(key_columns, array())) AS (key_position,key_column)
    DO
      IF k.key_column IS NULL OR NOT(k.key_column RLIKE '^[A-Za-z_][A-Za-z0-9_]*$') THEN
        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Key columns must be simple unquoted column names';
@@ -511,10 +514,10 @@ BEGIN
        rows_written=(SELECT count(*) FROM recon_cell_difference WHERE run_id=v_run)
      WHERE run_id=v_run AND phase_sequence=v_phase_sequence;
    END IF;
-   EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_key_temp,'`');
+   EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_key_temp,'`');
    IF v_mode<>'ALL' THEN
-     EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot1,'`');
-     EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot2,'`');
+     EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot1,'`');
+     EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot2,'`');
      UPDATE recon_run SET status='DATA_MISMATCH',completed_at=current_timestamp(),
       elapsed_ms=timestampdiff(MILLISECOND,started_at,current_timestamp()),updated_at=current_timestamp()
      WHERE run_id=v_run;
@@ -582,8 +585,8 @@ BEGIN
      rows_written=(SELECT count(*) FROM recon_slice_profile WHERE run_id=v_run)
    WHERE run_id=v_run AND phase_sequence=v_phase_sequence;
    IF v_mode='SLICE_PROFILE' THEN
-     EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot1,'`');
-     EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot2,'`');
+     EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot1,'`');
+     EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot2,'`');
      UPDATE recon_run SET status='DATA_MISMATCH',completed_at=current_timestamp(),
       elapsed_ms=timestampdiff(MILLISECOND,started_at,current_timestamp()),updated_at=current_timestamp()
      WHERE run_id=v_run;
@@ -591,8 +594,8 @@ BEGIN
    END IF;
  END IF;
  IF v_mode='SUMMARY' THEN
-   EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot1,'`');
-   EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot2,'`');
+   EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot1,'`');
+   EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot2,'`');
    UPDATE recon_run SET status='DATA_MISMATCH',completed_at=current_timestamp(),
     elapsed_ms=timestampdiff(MILLISECOND,started_at,current_timestamp()),updated_at=current_timestamp() WHERE run_id=v_run;
    LEAVE work;
@@ -616,8 +619,8 @@ BEGIN
   elapsed_ms=timestampdiff(MILLISECOND,started_at,current_timestamp()),
   rows_written=(SELECT count(*) FROM recon_row_difference WHERE run_id=v_run)
  WHERE run_id=v_run AND phase_sequence=v_phase_sequence;
- EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot1,'`');
- EXECUTE IMMEDIATE concat('DROP TABLE IF EXISTS `',v_snapshot2,'`');
+ EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot1,'`');
+ EXECUTE IMMEDIATE concat('DROP TEMP TABLE IF EXISTS `',v_snapshot2,'`');
  UPDATE recon_run SET status='DATA_MISMATCH',completed_at=current_timestamp(),
   elapsed_ms=timestampdiff(MILLISECOND,started_at,current_timestamp()),updated_at=current_timestamp() WHERE run_id=v_run;
  END work;
