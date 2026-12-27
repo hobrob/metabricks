@@ -1,3 +1,5 @@
+%sql
+
 -- Databricks SQL / Unity Catalog, SQL Warehouse or DBR 17.0+.
 -- DEPLOYMENT: select the desired catalog and schema before running this file:
 -- USE CATALOG your_catalog; USE SCHEMA your_schema;
@@ -18,6 +20,7 @@ BEGIN
    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Invalid run ID or limits';
  END IF;
  SET n = (SELECT count(*) FROM recon_run WHERE run_id=requested_run_id);
+
  IF n<>1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Expected exactly one run'; END IF;
  -- One result row contains the run header and bounded, ordered samples from each
  -- evidence family. VARIANT payloads remain available independently of JSON output.
@@ -76,7 +79,7 @@ BEGIN
      'sequence',phase_sequence,'phase',phase_name,'status',phase_status,
      'started',started_at,'completed',completed_at,'elapsed_ms',elapsed_ms,
      'rows_read',rows_read,'rows_written',rows_written,'sqlstate',error_sqlstate,
-     'error',error_message,'metadata',to_json(phase_metadata)))) AS phases_json
+     'error',error_message,'metadata',to_json(phase_metadata))))) AS phases_json
    FROM recon_execution_phase WHERE run_id=requested_run_id GROUP BY run_id
  ), value_samples AS (
    SELECT run_id,to_json(array_sort(collect_list(named_struct(
@@ -107,7 +110,7 @@ BEGIN
           OR ss.run_id IS NOT NULL OR cp.run_id IS NOT NULL OR ds.run_id IS NOT NULL
           OR ps.run_id IS NOT NULL OR vs.run_id IS NOT NULL OR sl.run_id IS NOT NULL THEN 'AVAILABLE'
    WHEN r.detail_expires_at<current_timestamp() THEN 'EXPIRED_OR_PENDING_CLEANUP'
-        ELSE 'NOT_GENERATED' END AS evidence_state
+        ELSE 'NOT_GENERATED' END -- AS evidence_state
  FROM recon_run r
  LEFT JOIN row_samples rs ON r.run_id=rs.run_id
  LEFT JOIN key_samples ks ON r.run_id=ks.run_id
